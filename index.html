@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跨年倒计时</title>
+<style>
+:root{--night:#0b0f30;--dusk:#3a2563;--glow:#c4587a;--gold:#ffd58a;--snow:#f6f3ff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:linear-gradient(var(--night) 15%,var(--dusk) 68%,var(--glow));color:var(--snow);
+  font-family:"PingFang SC","Microsoft YaHei",sans-serif;text-align:center}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 16px 14vh}
+h1{font-family:"Songti SC","Noto Serif SC",STSong,SimSun,serif;font-weight:600;font-size:clamp(24px,4.5vw,48px);letter-spacing:.12em}
+#clock{display:flex;justify-content:center;gap:clamp(10px,3.5vw,48px);margin:5vh 0 4vh}
+.unit{min-width:2ch;font-size:clamp(48px,11vw,150px)}
+.unit b{display:block;font-family:Didot,"Bodoni 72","Bodoni MT",Georgia,serif;font-weight:400;line-height:1;
+  font-variant-numeric:lining-nums tabular-nums;color:var(--gold);text-shadow:0 0 36px rgba(255,190,100,.45)}
+.unit span{display:block;font-size:clamp(13px,1.6vw,18px);opacity:.75;margin-top:10px}
+.final .unit:not(.sec){display:none}
+.final .sec{font-size:clamp(160px,38vw,420px)}
+.final .sec span{display:none}
+.done #clock,.done #progress{display:none}
+#year{display:none;font-family:Didot,"Bodoni MT",Georgia,serif;font-size:clamp(90px,23vw,300px);line-height:1.15;
+  color:var(--gold);text-shadow:0 0 60px rgba(255,190,100,.6)}
+.done #year{display:block}
+.done #fx{z-index:2}
+#progress{font-size:14px;opacity:.85;width:min(420px,80vw)}
+.bar{height:3px;background:rgba(255,255,255,.18);margin-top:10px;border-radius:3px}
+.bar i{display:block;height:100%;background:var(--gold);border-radius:3px}
+nav{margin-top:4vh;display:flex;gap:12px}
+button{font:inherit;font-size:14px;color:var(--snow);background:rgba(11,15,48,.4);border:1px solid rgba(255,255,255,.35);
+  border-radius:99px;padding:9px 20px;cursor:pointer}
+button:hover{border-color:var(--gold);color:var(--gold)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<canvas id="fx"></canvas>
+<canvas id="city"></canvas>
+<main>
+  <h1 id="title" aria-live="polite"></h1>
+  <div id="year"></div>
+  <div id="clock">
+    <div class="unit"><b id="d">00</b><span>天</span></div>
+    <div class="unit"><b id="h">00</b><span>时</span></div>
+    <div class="unit"><b id="m">00</b><span>分</span></div>
+    <div class="unit sec"><b id="s">00</b><span>秒</span></div>
+  </div>
+  <div id="progress"><p id="ptext"></p><div class="bar"><i id="pbar"></i></div></div>
+  <nav>
+    <button id="full">全屏显示</button>
+  </nav>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let target;
+
+function setTarget() {
+  const t = new Date();
+  const isNewYearDay = t.getMonth() === 0 && t.getDate() === 1;
+  target = new Date(t.getFullYear() + (isNewYearDay ? 0 : 1), 0, 1).getTime();
+}
+
+
+function tick() {
+  const left = Math.max(0, target - Date.now());
+  const year = new Date(target).getFullYear();
+  const total = Math.ceil(left / 1000);
+  const done = total === 0;
+  document.body.classList.toggle('done', done);
+  document.body.classList.toggle('final', !done && total <= 10);
+  $('title').textContent = done ? '新年快乐' : total <= 10 ? '新年马上就到' : `距离 ${year} 年还有`;
+  $('year').textContent = year;
+  const parts = { d: total / 86400 | 0, h: total / 3600 % 24 | 0, m: total / 60 % 60 | 0, s: total % 60 };
+  for (const k in parts) $(k).textContent = total <= 10 && k === 's' ? parts[k] : String(parts[k]).padStart(2, '0');
+
+  const from = new Date(year - 1, 0, 1).getTime();
+  const pct = Math.min(100, Math.max(0, (Date.now() - from) / (target - from) * 100));
+  $('ptext').textContent = `${year - 1} 年已经走过 ${pct.toFixed(4)}%`;
+  $('pbar').style.width = pct + '%';
+}
+
+$('full').onclick = () => document.fullscreenElement
+  ? document.exitFullscreen()
+  : document.documentElement.requestFullscreen?.();
+
+const sky = $('sky').getContext('2d'), fx = $('fx').getContext('2d'), city = $('city').getContext('2d');
+let W, H;
+
+function paint() {
+  W = innerWidth; H = innerHeight;
+  const dpr = devicePixelRatio || 1;
+  for (const c of [sky, fx, city]) {
+    c.canvas.width = W * dpr; c.canvas.height = H * dpr;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  for (let i = 0; i < W * H / 6000; i++) {
+    sky.fillStyle = `rgba(255,255,255,${Math.random() * .8})`;
+    sky.fillRect(Math.random() * W, Math.random() * H * .7, 1.5, 1.5);
+  }
+  for (let x = 0; x < W;) {
+    const w = 30 + Math.random() * 50, h = H * (.05 + Math.random() * .13);
+    city.fillStyle = '#0a0b22';
+    city.fillRect(x, H - h, w + 1, h);
+    city.fillStyle = 'rgba(255,213,138,.7)';
+    for (let wx = x + 6; wx < x + w - 6; wx += 10)
+      for (let wy = H - h + 8; wy < H - 6; wy += 13)
+        if (Math.random() < .22) city.fillRect(wx, wy, 3, 5);
+    x += w;
+  }
+}
+
+let rockets = [], sparks = [], last = 0, partying = false;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function explode(x, y) {
+  const hue = Math.random() * 360;
+  const power = Math.min(W, H) / 100 * (.6 + Math.random() * .6);
+  for (let i = 0; i < 120; i++) {
+    const a = Math.random() * Math.PI * 2, v = Math.sqrt(Math.random()) * power;
+    sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, hue });
+  }
+}
+
+function frame(time) {
+  tick();
+  fx.globalCompositeOperation = 'destination-out';
+  fx.fillStyle = 'rgba(0,0,0,.2)';
+  fx.fillRect(0, 0, W, H);
+  fx.globalCompositeOperation = 'lighter';
+
+  const done = document.body.classList.contains('done');
+  if (done && !partying && !calm)
+    for (let i = 0; i < 8; i++) explode(W * (i % 4 + .5) / 4, H * (i < 4 ? .28 : .66));
+  partying = done;
+  if (done && time - last > (calm ? 1500 : 260)) {
+    last = time;
+    for (let i = calm ? 1 : 2; i > 0; i--)
+      rockets.push({ x: W * (.05 + Math.random() * .9), y: H, end: H * (.08 + Math.random() * .7) });
+  }
+  rockets = rockets.filter(r => {
+    r.y -= Math.max(8, H / 60);
+    fx.fillStyle = '#ffe9bd';
+    fx.fillRect(r.x, r.y, 2.5, 8);
+    if (r.y > r.end) return true;
+    explode(r.x, r.y);
+    return false;
+  });
+  sparks = sparks.filter(p => {
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= .97; p.vy = p.vy * .97 + .05;
+    p.life -= .013;
+    fx.fillStyle = `hsla(${p.hue},100%,70%,${p.life})`;
+    fx.fillRect(p.x, p.y, 2.5, 2.5);
+    return p.life > 0;
+  });
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', paint);
+setTarget();
+paint();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
